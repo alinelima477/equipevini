@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Painel da Equipe — Acompanhamento Diário</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Montserrat:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0a0a0a; --bg-card: #111111; --bg-elevated: #171512;
+    --gold: #b59324; --gold-soft: #c9a227;
+    --gold-dim: rgba(212,175,55,0.28); --gold-faint: rgba(212,175,55,0.10);
+    --text: #e8e6e1; --text-muted: #9a9691; --danger: #b05c5c; --ok: #7da87d;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: 'Montserrat','Segoe UI',sans-serif; font-weight: 300; min-height: 100vh;
+    background-image: radial-gradient(ellipse 80% 50% at 50% -10%, rgba(212,175,55,0.07), transparent);
+  }
+  .container { max-width: 1180px; margin: 0 auto; padding: 0 22px 70px; }
+  header { text-align: center; padding: 44px 16px 30px; }
+  .header-ornament { display: flex; align-items: center; justify-content: center; gap: 16px; margin-bottom: 16px; }
+  .header-ornament::before, .header-ornament::after {
+    content: ''; height: 1px; width: 90px;
+    background: linear-gradient(90deg, transparent, var(--gold));
+  }
+  .header-ornament::after { background: linear-gradient(90deg, var(--gold), transparent); }
+  .header-ornament .diamond { width: 8px; height: 8px; background: var(--gold); transform: rotate(45deg); }
+  h1 {
+    font-family: 'Cormorant Garamond',Georgia,serif;
+    font-size: clamp(1.7rem, 4vw, 2.7rem); font-weight: 600;
+    letter-spacing: 0.06em; color: var(--gold); text-transform: uppercase;
+  }
+  .header-date { margin-top: 10px; font-size: 0.76rem; letter-spacing: 0.3em; text-transform: uppercase; color: var(--text-muted); }
+  .sync-status { margin-top: 14px; font-size: 0.7rem; letter-spacing: 0.06em; color: var(--text-muted); min-height: 1.2em; }
+  .sync-status .ok { color: var(--ok); }
+  .sync-status .warn { color: var(--danger); }
+  .setup-panel {
+    max-width: 620px; margin: 20px auto 40px;
+    background: linear-gradient(175deg, var(--bg-elevated), var(--bg-card) 60%);
+    border: 1px solid var(--gold-dim); border-radius: 12px; padding: 34px 32px;
+  }
+  .setup-panel h2 {
+    font-family: 'Cormorant Garamond',Georgia,serif; font-size: 1.35rem; font-weight: 600;
+    letter-spacing: 0.12em; text-transform: uppercase; color: var(--gold);
+    text-align: center; margin-bottom: 8px;
+  }
+  .setup-panel p { font-size: 0.8rem; color: var(--text-muted); line-height: 1.7; margin-bottom: 18px; text-align: center; }
+  .setup-panel input {
+    width: 100%; background: #0a0a0a; border: 1px solid rgba(212,175,55,0.35);
+    border-radius: 6px; color: var(--text); font-family: 'Montserrat',sans-serif;
+    font-size: 0.82rem; padding: 13px; outline: none; margin-bottom: 14px;
+  }
+  .setup-panel input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold-faint); }
+  .panel-layout { display: flex; gap: 26px; align-items: flex-start; }
+  .filters {
+    width: 250px; flex-shrink: 0;
+    background: linear-gradient(180deg, #121110, #0d0d0c);
+    border: 1px solid var(--gold-dim); border-radius: 12px;
+    padding: 24px 20px; position: sticky; top: 16px;
+  }
+  .filters-title {
+    font-size: 0.68rem; font-weight: 600; letter-spacing: 0.3em; text-transform: uppercase;
+    color: var(--gold-soft); padding-bottom: 10px; margin-bottom: 16px;
+    border-bottom: 1px solid rgba(212,175,55,0.18);
+  }
+  .field { margin-bottom: 14px; }
+  .field label {
+    display: block; font-size: 0.64rem; letter-spacing: 0.2em;
+    text-transform: uppercase; color: var(--text-muted); margin-bottom: 7px;
+  }
+  .field select, .field input {
+    width: 100%; background: #0a0a0a; border: 1px solid rgba(212,175,55,0.35);
+    border-radius: 6px; color: var(--text); font-family: 'Montserrat',sans-serif;
+    font-size: 0.85rem; padding: 10px 11px; outline: none;
+    transition: border-color .2s, box-shadow .2s;
+  }
+  .field select:focus, .field input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold-faint); }
+  .field input[type="date"] { color-scheme: dark; }
+  .btn {
+    font-family: 'Montserrat',sans-serif; font-size: 0.7rem; font-weight: 600;
+    letter-spacing: 0.16em; text-transform: uppercase; padding: 12px 18px;
+    border-radius: 6px; border: 1px solid var(--gold); cursor: pointer; transition: all .25s;
+  }
+  .filters .btn { width: 100%; margin-top: 4px; }
+  .filters .btn + .btn { margin-top: 10px; }
+  .btn-primary { background: linear-gradient(160deg, var(--gold), var(--gold-soft)); color: #0a0a0a; width: 100%; }
+  .btn-primary:hover:not(:disabled) { filter: brightness(1.12); box-shadow: 0 4px 18px rgba(212,175,55,0.35); }
+  .btn-primary:disabled { opacity: 0.5; cursor: wait; }
+  .btn-ghost { background: transparent; color: var(--gold); }
+  .btn-ghost:hover { background: var(--gold-faint); }
+  .btn-danger-link {
+    display: block; width: 100%; margin-top: 14px; background: none; border: none;
+    color: var(--text-muted); font-size: 0.62rem; letter-spacing: 0.12em;
+    text-transform: uppercase; cursor: pointer; text-decoration: underline;
+  }
+  .btn-danger-link:hover { color: var(--danger); }
+  .btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .filter-status { margin-top: 14px; font-size: 0.64rem; color: var(--text-muted); line-height: 1.7; }
+  .panel-content { flex: 1; min-width: 0; }
+  .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 18px; margin-bottom: 38px; }
+  .summary-card {
+    background: linear-gradient(160deg, var(--bg-elevated), var(--bg-card));
+    border: 1px solid var(--gold-dim); border-radius: 10px; padding: 24px 20px;
+    text-align: center; position: relative; overflow: hidden;
+  }
+  .summary-card::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, transparent, var(--gold), transparent);
+  }
+  .summary-card .value {
+    font-family: 'Cormorant Garamond',Georgia,serif;
+    font-size: 2.6rem; font-weight: 700; color: var(--gold); line-height: 1;
+  }
+  .summary-card .label { margin-top: 9px; font-size: 0.68rem; letter-spacing: 0.24em; text-transform: uppercase; color: var(--text-muted); }
+  .section-title { display: flex; align-items: center; gap: 18px; margin: 36px 0 22px; }
+  .section-title h2 {
+    font-family: 'Cormorant Garamond',Georgia,serif; font-size: 1.3rem; font-weight: 600;
+    letter-spacing: 0.14em; text-transform: uppercase; color: var(--text); white-space: nowrap;
+  }
+  .section-title::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, var(--gold-dim), transparent); }
+  .legenda-geral {
+    display: flex; gap: 16px; font-size: 0.64rem; letter-spacing: 0.1em;
+    text-transform: uppercase; color: var(--text-muted); white-space: nowrap;
+  }
+  .legenda-geral i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+  .toggle-filtros {
+    font-family: 'Montserrat',sans-serif; font-size: 0.64rem; font-weight: 600;
+    letter-spacing: 0.16em; text-transform: uppercase; background: var(--bg-elevated);
+    color: var(--gold); border: 1px solid var(--gold-dim); border-radius: 6px;
+    padding: 10px 18px; cursor: pointer; margin-bottom: 16px; transition: all .25s;
+  }
+  .toggle-filtros:hover { border-color: var(--gold); background: var(--gold-faint); }
+  .toggle-filtros:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .panel-layout.sem-filtros .filters { display: none; }
+  .team-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 14px; }
+  .corretor-card {
+    background: linear-gradient(175deg, var(--bg-elevated), var(--bg-card) 55%);
+    border: 1px solid var(--gold-dim); border-radius: 10px; padding: 16px 14px;
+    text-align: center; transition: border-color .25s, transform .25s;
+  }
+  .corretor-card:hover { border-color: var(--gold); transform: translateY(-3px); }
+  .corretor-card.hidden { display: none; }
+  .corretor-name {
+    font-family: 'Cormorant Garamond',Georgia,serif; font-size: 1.05rem; font-weight: 700;
+    letter-spacing: 0.1em; color: var(--gold); text-transform: uppercase;
+  }
+  .corretor-name .prefix {
+    display: block; font-family: 'Montserrat',sans-serif; font-size: 0.5rem;
+    font-weight: 500; letter-spacing: 0.3em; color: var(--text-muted); margin-bottom: 3px;
+  }
+  .name-divider { width: 44px; height: 1px; margin: 8px auto 2px; background: linear-gradient(90deg, transparent, var(--gold), transparent); }
+  .chart-wrap { position: relative; height: 140px; margin-top: 6px; }
+  .no-data {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 0.66rem; font-style: italic; color: var(--text-muted);
+  }
+  .corretor-totals {
+    display: flex; justify-content: center; gap: 14px; margin-top: 10px; padding-top: 10px;
+    border-top: 1px solid rgba(212,175,55,0.14); font-size: 0.55rem;
+    letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted);
+  }
+  .corretor-totals strong {
+    display: block; font-family: 'Cormorant Garamond',Georgia,serif;
+    font-size: 1.05rem; color: var(--text); font-weight: 600; line-height: 1.1;
+  }
+  footer { text-align: center; margin-top: 56px; font-size: 0.66rem; letter-spacing: 0.3em; text-transform: uppercase; color: var(--text-muted); }
+  footer .diamond { display: inline-block; width: 6px; height: 6px; background: var(--gold); transform: rotate(45deg); margin: 0 12px; vertical-align: middle; }
+  .hidden-el { display: none !important; }
+  @media (max-width: 860px) {
+    .panel-layout { flex-direction: column; }
+    .filters { width: 100%; position: static; }
+    .team-grid { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <div class="header-ornament"><span class="diamond"></span></div>
+    <h1>Painel da Equipe</h1>
+    <p class="header-date" id="currentDate"></p>
+    <p class="sync-status" id="syncStatus"></p>
+  </header>
+
+  <section class="setup-panel" id="setupPanel">
+    <h2>Conectar à API</h2>
+    <p>Cole abaixo a URL da API do Google Apps Script que retorna os dados em JSON para o painel. Você só precisa fazer isso uma vez — o painel guardará a conexão.</p>
+    <input type="url" id="apiUrlInput" placeholder="Cole aqui a URL da API do Apps Script">
+    <button class="btn btn-primary" id="btnConectar" type="button">Conectar</button>
+    <p id="setupFeedback" style="margin-top:14px; min-height:1.2em; color:var(--gold);"></p>
+  </section>
+
+  <section id="painel" class="hidden-el">
+    <button class="toggle-filtros" id="btnToggleFiltros" type="button">◂ Ocultar Filtros</button>
+    <div class="panel-layout" id="panelLayout">
+
+      <aside class="filters">
+        <div class="filters-title">Filtros</div>
+        <div class="field">
+          <label for="filtroCorretor">Corretor(a)</label>
+          <select id="filtroCorretor"><option value="">Todos</option></select>
+        </div>
+        <div class="field">
+          <label for="filtroLoja">Loja de Atendimento</label>
+          <select id="filtroLoja"><option value="">Todas</option></select>
+        </div>
+        <div class="field">
+          <label for="filtroInicio">Data — de</label>
+          <input type="date" id="filtroInicio">
+        </div>
+        <div class="field">
+          <label for="filtroFim">Data — até</label>
+          <input type="date" id="filtroFim">
+        </div>
+        <button class="btn btn-ghost" id="btnLimparFiltros" type="button">Limpar Filtros</button>
+        <button class="btn btn-ghost" id="btnAtualizar" type="button">Atualizar Agora</button>
+        <p class="filter-status" id="filterStatus"></p>
+        <button class="btn-danger-link" id="btnReconfigurar" type="button">Trocar API conectada</button>
+      </aside>
+
+      <div class="panel-content">
+        <div class="summary" aria-label="Resumo do período filtrado">
+          <div class="summary-card">
+            <div class="value" id="totalAgendamento">0</div>
+            <div class="label">Agendamentos</div>
+          </div>
+          <div class="summary-card">
+            <div class="value" id="totalPrevisao">0</div>
+            <div class="label">Aprovações</div>
+          </div>
+        </div>
+
+        <div class="section-title">
+          <h2>Desempenho por Corretor</h2>
+          <div class="legenda-geral">
+            <span><i style="background:#d4af37"></i>Agendamentos</span>
+            <span><i style="background:#f0ede6"></i>Aprovações</span>
+          </div>
+        </div>
+        <div class="team-grid" id="teamGrid"></div>
+      </div>
+    </div>
+  </section>
+
+  <footer><span class="diamond"></span>Excelência em cada resultado<span class="diamond"></span></footer>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  const CORRETORES = ['Adriani','Danielle','Regiane','Jordan','Patriky','Italo','Cintia','Aline','Eduarda','Thayna','Erik'];
+  const METRICAS = [
+    { key: 'agendamento', label: 'Agendamentos', color: '#d4af37' },
+    { key: 'previsao',    label: 'Aprovações',   color: '#f0ede6' }
+  ];
+  const URL_KEY = 'painel-equipe-api-url';
+  const API_URL = 'https://api.sheetbest.com/sheets/2fcd600e-6706-4c7a-89b2-9ea2240ff021';
+  const FETCH_TIMEOUT_MS = 10000;
+  const MAX_FETCH_RETRIES = 3;
+  const AUTO_REFRESH_MS = 60000;
+  const CAMPOS_API = {
+    nome: 'Nome',
+    data: 'Carimbo de data/hora',
+    agendamento: 'Quantidade de Agendamentos?',
+    aprovacao: 'Quantidade de Aprovados',
+    loja: 'Loja de Atendimento?',
+    possuiAprovacao: 'Possui aprovação?'
+  };
+
+  let apiUrl = '';
+  let registros = [];
+  const charts = {};
+
+  function lerUrlSalva() {
+    if (API_URL) return API_URL;
+    try { return localStorage.getItem(URL_KEY) || ''; } catch (e) { return ''; }
+  }
+  function salvarUrl(u) { try { localStorage.setItem(URL_KEY, u); } catch (e) {} }
+  function apagarUrl() { try { localStorage.removeItem(URL_KEY); } catch (e) {} }
+
+  function fmtData(iso) {
+    const p = iso.split('-');
+    return p[2] + '/' + p[1] + '/' + p[0];
+  }
+
+  function normalizarData(s) {
+    if (!s) return '';
+    s = String(s).trim().split(' ')[0];
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (m) return m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
+    return '';
+  }
+
+  function getCampo(item, campo) {
+    if (!item || typeof item !== 'object') return '';
+    if (Array.isArray(campo)) {
+      for (const nomeCampo of campo) {
+        if (Object.prototype.hasOwnProperty.call(item, nomeCampo) && item[nomeCampo] !== undefined && item[nomeCampo] !== null) {
+          return item[nomeCampo];
+        }
+      }
+      return '';
+    }
+    return Object.prototype.hasOwnProperty.call(item, campo) ? item[campo] : '';
+  }
+
+  function normalizarResposta(data) {
+    if (Array.isArray(data)) return data;
+    if (data && typeof data === 'object') {
+      if (Array.isArray(data.data)) return data.data;
+      if (Array.isArray(data.rows)) return data.rows;
+      if (Array.isArray(data.result)) return data.result;
+    }
+    return [];
+  }
+
+  function lerNumero(v) {
+    if (v === null || v === undefined) return 0;
+    const s = String(v).replace(/[^\d,\.\-]/g, '').replace(/\./g, '').replace(',', '.');
+    const n = parseFloat(s);
+    return isNaN(n) ? 0 : n;
+  }
+
+  function lerNumeroAprovacao(v, possuiAprovacao) {
+    const numero = lerNumero(v);
+    if (numero > 0) return numero;
+    const valor = String(possuiAprovacao || '').trim().toLowerCase();
+    if (valor === 'sim' || valor === 'yes' || valor === 'true') return 1;
+    return 0;
+  }
+
+  function status(html) { document.getElementById('syncStatus').innerHTML = html; }
+
+  function fetchJsonWithTimeout(url, options = {}) {
+    const controller = new AbortController();
+    const signal = controller.signal;
+    const timer = setTimeout(() => controller.abort(), options.timeout || FETCH_TIMEOUT_MS);
+    return fetch(url, { ...options, cache: 'no-store', signal })
+      .finally(() => clearTimeout(timer))
+      .then(resp => {
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        return resp.json();
+      });
+  }
+
+  function normalizarNome(s) {
+    return (s || '').trim().toLowerCase()
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  }
+
+  async function buscarDados() {
+    status('<span>●</span>&nbsp; Sincronizando…');
+
+    const url = API_URL || apiUrl;
+    if (!url) {
+      status('<span class="warn">●</span>&nbsp; URL da API não configurada. Atualize a constante API_URL ou insira a URL no painel.');
+      return;
+    }
+
+    let ultimoErro = null;
+    for (let tentativa = 1; tentativa <= MAX_FETCH_RETRIES; tentativa++) {
+      try {
+        const resposta = await fetchJsonWithTimeout(url, { timeout: FETCH_TIMEOUT_MS });
+        const itens = normalizarResposta(resposta);
+        if (!Array.isArray(itens)) throw new Error('resposta JSON inválida');
+
+        const mapa = {};
+        let ignorados = 0;
+
+        itens.forEach(item => {
+          const nomeOriginal = String(getCampo(item, CAMPOS_API.nome)).trim();
+          const corretor = nomeCanonico(nomeOriginal);
+          const dataBruta = getCampo(item, CAMPOS_API.data);
+          const data = normalizarData(dataBruta);
+
+          if (!corretor || !data) {
+            if (nomeOriginal) ignorados++;
+            return;
+          }
+
+          const chave = corretor + '|' + data;
+          const agendamento = lerNumero(getCampo(item, CAMPOS_API.agendamento));
+          const aprovacao = lerNumeroAprovacao(
+            getCampo(item, CAMPOS_API.aprovacao),
+            getCampo(item, CAMPOS_API.possuiAprovacao)
+          );
+          const loja = String(getCampo(item, CAMPOS_API.loja)).trim();
+
+          if (mapa[chave]) {
+            mapa[chave].agendamento += agendamento;
+            mapa[chave].previsao += aprovacao;
+            if (!mapa[chave].loja && loja) mapa[chave].loja = loja;
+          } else {
+            mapa[chave] = {
+              corretor,
+              data,
+              agendamento,
+              previsao: aprovacao,
+              loja
+            };
+          }
+        });
+
+        registros = Object.values(mapa);
+
+        const agora = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+        let aviso = '';
+        if (ignorados > 0) aviso = ' — ' + ignorados + ' resposta(s) sem correspondência de corretor foram ignoradas';
+        status('<span class="ok">●</span>&nbsp; Conectado — última atualização às ' + agora + aviso);
+        atualizarOpcoesLoja();
+        renderizar();
+        return;
+      } catch (e) {
+        ultimoErro = e.name === 'AbortError' ? new Error('tempo esgotado') : e;
+        if (tentativa < MAX_FETCH_RETRIES) {
+          status('<span>●</span>&nbsp; Tentativa ' + tentativa + ' falhou. Recarregando…');
+          await new Promise(resolve => setTimeout(resolve, 500));
+          continue;
+        }
+      }
+    }
+
+    status('<span class="warn">●</span>&nbsp; Falha ao carregar dados da API (' + (ultimoErro && ultimoErro.message) + '). Tente novamente.');
+  }
+  function nomeCanonico(raw) {
+    const n = normalizarNome(raw);
+    if (!n) return null;
+
+    const partes = n.split(/\s+/).filter(Boolean);
+    const primeira = partes[0];
+
+    for (const c of CORRETORES) {
+      const cn = normalizarNome(c);
+      if (!cn) continue;
+      if (n === cn || n.startsWith(cn + ' ') || n.includes(' ' + cn) || primeira === cn) return c;
+      if (partes.length > 1 && cn === primeira) return c;
+    }
+    return null;
+  }
+
+  function registrosFiltrados() {
+    const corretor = document.getElementById('filtroCorretor').value;
+    const loja = document.getElementById('filtroLoja').value;
+    const inicio = document.getElementById('filtroInicio').value;
+    const fim = document.getElementById('filtroFim').value;
+    return registros.filter(r =>
+      (!corretor || r.corretor === corretor) &&
+      (!loja || r.loja === loja) &&
+      (!inicio || r.data >= inicio) &&
+      (!fim || r.data <= fim)
+    );
+  }
+
+  function atualizarOpcoesLoja() {
+    const sel = document.getElementById('filtroLoja');
+    const atual = sel.value;
+    const lojas = [...new Set(registros.map(r => r.loja).filter(Boolean))].sort();
+    sel.innerHTML = '<option value="">Todas</option>';
+    lojas.forEach(l => {
+      const o = document.createElement('option');
+      o.value = l; o.textContent = l;
+      sel.appendChild(o);
+    });
+    if (lojas.includes(atual)) sel.value = atual;
+  }
+
+  function textoFiltro() {
+    const corretor = document.getElementById('filtroCorretor').value;
+    const loja = document.getElementById('filtroLoja').value;
+    const inicio = document.getElementById('filtroInicio').value;
+    const fim = document.getElementById('filtroFim').value;
+    const partes = [];
+    if (corretor) partes.push('Corretor(a): ' + corretor);
+    if (loja) partes.push('Loja: ' + loja);
+    if (inicio && fim) partes.push('Período: ' + fmtData(inicio) + ' a ' + fmtData(fim));
+    else if (inicio) partes.push('A partir de ' + fmtData(inicio));
+    else if (fim) partes.push('Até ' + fmtData(fim));
+    partes.push(registros.length + ' registro(s) recebidos');
+    return partes.join(' · ');
+  }
+
+  function montarCards() {
+    const grid = document.getElementById('teamGrid');
+    CORRETORES.forEach(nome => {
+      const id = 'chart-' + nome;
+      const card = document.createElement('article');
+      card.className = 'corretor-card';
+      card.id = 'card-' + nome;
+      card.innerHTML =
+        '<h3 class="corretor-name"><span class="prefix">Corretor(a)</span>' + nome + '</h3>' +
+        '<div class="name-divider"></div>' +
+        '<div class="chart-wrap">' +
+          '<canvas id="' + id + '" role="img" aria-label="Resultados de ' + nome + '"></canvas>' +
+          '<div class="no-data" id="nodata-' + nome + '" hidden>Sem registros no período</div>' +
+        '</div>' +
+        '<div class="corretor-totals" id="tot-' + nome + '"></div>';
+      grid.appendChild(card);
+
+      const ctx = document.getElementById(id).getContext('2d');
+      charts[nome] = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels: METRICAS.map(m => m.label),
+          datasets: [{
+            data: [0, 0],
+            backgroundColor: METRICAS.map(m => m.color),
+            borderColor: '#0a0a0a',
+            borderWidth: 3,
+            hoverOffset: 10
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '58%',
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: '#171512',
+              borderColor: '#d4af37',
+              borderWidth: 1,
+              titleColor: '#d4af37',
+              bodyColor: '#e8e6e1',
+              titleFont: { family: 'Montserrat', weight: '600' },
+              bodyFont: { family: 'Montserrat' },
+              padding: 10,
+              callbacks: {
+                label: function (ctx) {
+                  const total = ctx.dataset.data.reduce((s, v) => s + v, 0);
+                  const pct = total ? Math.round((ctx.parsed / total) * 100) : 0;
+                  return ' ' + ctx.label + ': ' + ctx.parsed + ' (' + pct + '%)';
+                }
+              }
+            }
+          }
+        }
+      });
+    });
+  }
+
+  function renderizar() {
+    const filtrados = registrosFiltrados();
+    const corretorFiltro = document.getElementById('filtroCorretor').value;
+    let ta = 0, tv = 0;
+    const fmtNum = n => n.toLocaleString('pt-BR');
+
+    CORRETORES.forEach(nome => {
+      const card = document.getElementById('card-' + nome);
+      card.classList.toggle('hidden', !!corretorFiltro && corretorFiltro !== nome);
+
+      const meus = filtrados.filter(r => r.corretor === nome);
+      let a = 0, v = 0;
+      meus.forEach(r => { a += r.agendamento; v += r.previsao; });
+      ta += a; tv += v;
+
+      const chart = charts[nome];
+      chart.data.datasets[0].data = [a, v];
+      chart.update();
+
+      document.getElementById('nodata-' + nome).hidden = meus.length > 0;
+      document.getElementById('tot-' + nome).innerHTML =
+        '<span><strong>' + fmtNum(a) + '</strong>Agend.</span>' +
+        '<span><strong>' + fmtNum(v) + '</strong>Aprovações</span>';
+    });
+
+    document.getElementById('totalAgendamento').textContent = fmtNum(ta);
+    document.getElementById('totalPrevisao').textContent = fmtNum(tv);
+    document.getElementById('filterStatus').textContent = textoFiltro();
+  }
+
+  function mostrarPainel() {
+    document.getElementById('setupPanel').classList.add('hidden-el');
+    document.getElementById('painel').classList.remove('hidden-el');
+  }
+  function mostrarSetup() {
+    document.getElementById('setupPanel').classList.remove('hidden-el');
+    document.getElementById('painel').classList.add('hidden-el');
+    status('');
+  }
+
+  function conectar() {
+    const u = document.getElementById('apiUrlInput').value.trim();
+    const fb = document.getElementById('setupFeedback');
+    if (!u || !u.startsWith('http')) {
+      fb.textContent = 'Cole um link válido (começa com https://).';
+      return;
+    }
+    apiUrl = u;
+    salvarUrl(u);
+    mostrarPainel();
+    buscarDados();
+  }
+
+  function init() {
+    const hoje = new Date();
+    document.getElementById('currentDate').textContent =
+      hoje.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
+    const selFiltro = document.getElementById('filtroCorretor');
+    CORRETORES.forEach(n => {
+      const o = document.createElement('option');
+      o.value = n; o.textContent = n;
+      selFiltro.appendChild(o);
+    });
+
+    document.getElementById('btnConectar').addEventListener('click', conectar);
+    document.getElementById('btnAtualizar').addEventListener('click', buscarDados);
+    document.getElementById('btnLimparFiltros').addEventListener('click', () => {
+      document.getElementById('filtroCorretor').value = '';
+      document.getElementById('filtroLoja').value = '';
+      document.getElementById('filtroInicio').value = '';
+      document.getElementById('filtroFim').value = '';
+      renderizar();
+    });
+    document.getElementById('btnReconfigurar').addEventListener('click', () => {
+      if (!confirm('Trocar a planilha conectada?')) return;
+      apagarUrl();
+      apiUrl = '';
+      mostrarSetup();
+    });
+    document.getElementById('btnToggleFiltros').addEventListener('click', () => {
+      const layout = document.getElementById('panelLayout');
+      const btn = document.getElementById('btnToggleFiltros');
+      const oculto = layout.classList.toggle('sem-filtros');
+      btn.textContent = oculto ? '▸ Mostrar Filtros' : '◂ Ocultar Filtros';
+    });
+    ['filtroCorretor', 'filtroLoja', 'filtroInicio', 'filtroFim'].forEach(id => {
+      document.getElementById(id).addEventListener('change', renderizar);
+    });
+
+    montarCards();
+
+    apiUrl = lerUrlSalva();
+    if (apiUrl) {
+      mostrarPainel();
+      buscarDados();
+    } else {
+      mostrarSetup();
+    }
+
+    setInterval(() => { if (apiUrl) buscarDados(); }, AUTO_REFRESH_MS);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+</body>
+</html>
